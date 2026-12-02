@@ -18,7 +18,7 @@ async function main(): Promise<void> {
   const argv = minimist(process.argv.slice(2), {
     boolean: ["dry", "once", "quiet", "help", "init", "yes", "debug", "missing", "force", "skip"],
     alias: { y: "yes", h: "help", p: "provider", s: "skills" },
-    string: ["cwd", "provider", "skills"],
+    string: ["cwd", "provider", "skills", "agents", "harness"],
   });
 
   const flags: ParsedFlags = {

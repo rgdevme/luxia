@@ -16,6 +16,21 @@ import {
   readConfigOrDefault,
   writeConfig,
 } from "../../core/index.js";
+import { describeRepositoryRequest } from "../source-description.js";
+
+async function runReferencesList(ctx: CommandContext): Promise<void> {
+  const config = await readConfigOrDefault(ctx.configPath);
+  const sources = Object.entries(config.references?.sources ?? {}).sort(([a], [b]) =>
+    a.localeCompare(b),
+  );
+  if (sources.length === 0) {
+    ctx.logger.info("no reference sources are configured");
+    return;
+  }
+  for (const [name, request] of sources) {
+    ctx.logger.info({ message: name, status: describeRepositoryRequest(request) });
+  }
+}
 
 function buildConsumer(ctx: Pick<ResolveContext, "configPath">, name: string): RepositoryConsumer {
   return { projectId: path.resolve(ctx.configPath), domain: "references", name };
@@ -152,6 +167,8 @@ async function persistConfig(ctx: CommandContext, config: AgnosConfig): Promise<
 }
 
 const commands: Record<string, CommandSpec> = {
+  ls: { name: "ls", description: "List declared reference sources", run: runReferencesList },
+  list: { name: "list", description: "List declared reference sources", run: runReferencesList },
   add: {
     name: "add",
     description: "Add and link a repository reference",

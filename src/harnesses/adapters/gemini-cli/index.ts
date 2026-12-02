@@ -1,14 +1,20 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import yaml from "js-yaml";
 import type {
+  AgentMetadataDiagnostic,
+  AgentMetadataValidationInput,
   HarnessAdapter,
   MaterializeContext,
   McpDeclaration,
   ResolvedMcp,
+  ResolvedAgent,
   SkillMetadataDiagnostic,
   SkillMetadataValidationInput,
 } from "../../../core/index.js";
 import { validateRequiredSkillFields } from "../../../core/skill-metadata.js";
+import { agentDiagnostic, validateRequiredAgentFields } from "../../../core/agent-metadata.js";
+import { AGENT_OWNER_MARK, removeOwnedAgentFiles, renderAgentFiles } from "../agent-files.js";
 import {
   importMcpServers,
   pickEnv,
@@ -28,6 +34,7 @@ const GEMINI_RULES = "GEMINI.md";
 const GEMINI_DIR = ".gemini";
 const GEMINI_SETTINGS = path.join(GEMINI_DIR, "settings.json");
 const GEMINI_SKILLS_DIR = path.join(GEMINI_DIR, "skills");
+const GEMINI_AGENTS_DIR = path.join(GEMINI_DIR, "agents");
 
 /**
  * Gemini CLI (Google's official terminal agent). Reads hierarchical `GEMINI.md`
@@ -45,6 +52,46 @@ const geminiCli: HarnessAdapter = {
       "description",
     ]);
   },
+  validateAgentMetadata(input: AgentMetadataValidationInput): AgentMetadataDiagnostic[] {
+    const findings = validateRequiredAgentFields(this.id, input);
+    const name = input.metadata["name"];
+    if (typeof name === "string" && !/^[a-z0-9][a-z0-9_-]*$/.test(name))
+      findings.push(
+        agentDiagnostic(
+          this.id,
+          input,
+          "name",
+          "use lowercase letters, numbers, hyphens, or underscores",
+        ),
+      );
+    const tools = input.metadata["tools"];
+    if (
+      tools !== undefined &&
+      (!Array.isArray(tools) || !tools.every((tool) => typeof tool === "string"))
+    )
+      findings.push(agentDiagnostic(this.id, input, "tools", "use a list of tool names"));
+    const temperature = input.metadata["temperature"];
+    if (
+      temperature !== undefined &&
+      (typeof temperature !== "number" || temperature < 0 || temperature > 2)
+    )
+      findings.push(agentDiagnostic(this.id, input, "temperature", "use a number from 0 to 2"));
+    const model = input.metadata["model"];
+    if (model !== undefined && typeof model !== "string")
+      findings.push(agentDiagnostic(this.id, input, "model", "use a string model name"));
+    const kind = input.metadata["kind"];
+    if (kind !== undefined && kind !== "local" && kind !== "remote")
+      findings.push(agentDiagnostic(this.id, input, "kind", "use local or remote"));
+    for (const field of ["max_turns", "timeout_mins"]) {
+      const value = input.metadata[field];
+      if (
+        value !== undefined &&
+        (typeof value !== "number" || !Number.isFinite(value) || value <= 0)
+      )
+        findings.push(agentDiagnostic(this.id, input, field, "use a positive number"));
+    }
+    return findings;
+  },
 
   render: {
     async rules(state, ctx) {
@@ -55,6 +102,16 @@ const geminiCli: HarnessAdapter = {
     },
     async skills(state, ctx) {
       await linkSkills(GEMINI_SKILLS_DIR, state as Record<string, string>, ctx);
+    },
+    async agents(state, ctx) {
+      await renderAgentFiles(
+        state as ResolvedAgent[],
+        GEMINI_AGENTS_DIR,
+        ".md",
+        (agent) =>
+          `---\n${yaml.dump(agent.metadata, { sortKeys: true, lineWidth: -1 })}---\n<!-- ${AGENT_OWNER_MARK} -->\n${agent.instructions ?? ""}`,
+        ctx,
+      );
     },
   },
 
@@ -72,6 +129,9 @@ const geminiCli: HarnessAdapter = {
       ...ruleMirrorPaths(canonical, GEMINI_RULES, ctx.projectRoot),
       path.join(ctx.projectRoot, GEMINI_SKILLS_DIR),
     ];
+  },
+  async cleanup(ctx) {
+    await removeOwnedAgentFiles(GEMINI_AGENTS_DIR, ".md", ctx);
   },
 };
 

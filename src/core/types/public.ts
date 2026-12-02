@@ -19,6 +19,7 @@ export interface AgnosConfig {
   /** Required on disk (see config.ts); optional here so in-memory literals stay terse. */
   schemaVersion?: number;
   harness?: HarnessRef[];
+  agents?: AgentsConfig;
   rules?: RulesDeclaration;
   skills?: SkillsConfig;
   references?: ReferencesConfig;
@@ -32,6 +33,12 @@ export interface SkillsConfig {
   dir?: string;
   /** Map of local skill name to its normalized source request. */
   sources?: Record<string, RepositoryRequest>;
+}
+
+/** Manually authored project agents and opt-in global agent definitions. */
+export interface AgentsConfig {
+  dir?: string;
+  match?: string[];
 }
 
 export interface RepositoryRequest {
@@ -142,6 +149,32 @@ export interface ResolvedRule {
 export interface ResolvedSkill {
   name: string;
   absolutePath: string;
+}
+
+/** One effective source definition. Metadata is absent only when parsing failed. */
+export interface ResolvedAgent {
+  id: string;
+  file: string;
+  origin: "project" | "global";
+  metadata?: Record<string, unknown>;
+  instructions?: string;
+  parseError?: string;
+}
+
+export interface AgentMetadataValidationInput {
+  id: string;
+  file: string;
+  metadata: Record<string, unknown>;
+  instructions: string;
+}
+
+export interface AgentMetadataDiagnostic {
+  code: string;
+  harnessId: string;
+  agentId: string;
+  file: string;
+  field?: string;
+  message: string;
 }
 
 export interface SkillMetadataValidationInput {
@@ -640,6 +673,9 @@ export interface HarnessAdapter {
   validateSkillMetadata(
     input: SkillMetadataValidationInput,
   ): SkillMetadataDiagnostic[] | Promise<SkillMetadataDiagnostic[]>;
+  validateAgentMetadata(
+    input: AgentMetadataValidationInput,
+  ): AgentMetadataDiagnostic[] | Promise<AgentMetadataDiagnostic[]>;
   /** Remove Agnos-managed entries from native files that also contain user settings. */
   cleanup?(ctx: MaterializeContext): Promise<void>;
   /** Render a resolved slice (keyed by domain id) into this agent's native files. */

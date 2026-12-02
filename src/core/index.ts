@@ -2,6 +2,10 @@ export type {
   HarnessAdapter,
   HarnessRef,
   AgnosConfig,
+  AgentsConfig,
+  ResolvedAgent,
+  AgentMetadataValidationInput,
+  AgentMetadataDiagnostic,
   RepositoryRequest,
   RepositoryConsumer,
   RepositoryTrackEntry,
@@ -124,6 +128,7 @@ export {
 } from "./lock.js";
 export {
   harnessRefSchema,
+  agentsConfigSchema,
   agnosConfigSchema,
   docFrontmatterSchema,
   docsConfigSchema,

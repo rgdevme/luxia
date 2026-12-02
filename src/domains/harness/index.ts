@@ -10,6 +10,7 @@ import type {
   MaterializeContext,
   ResolveContext,
   ResolvedMcp,
+  ResolvedAgent,
   SkillMetadataDiagnostic,
 } from "../../core/index.js";
 import { readConfigOrDefault, validateSkillForHarnesses, writeConfig } from "../../core/index.js";
@@ -22,6 +23,8 @@ import { removePaths } from "../../harnesses/adapters/shared.js";
 import { multiSelectInteractive, writeChange } from "../cli-helpers.js";
 import { resolveMcpServers } from "./mcp-env.js";
 import { resolveSkillTargets } from "../skills/steps.js";
+import { resolveAgentSources } from "../../core/agent-sources.js";
+import { formatAgentDiagnostic, validateAgentForHarness } from "../../core/agent-metadata.js";
 
 const ADD_HINT =
   "pass harness ids to add (e.g. `agnos harness add claude-code`) — interactive selection needs a TTY";
@@ -48,7 +51,26 @@ function unknownAgentError(ids: string[]): Error {
 }
 
 /** The per-harness render slices, in dependency order. */
-const SLICES = ["rules", "mcp", "skills"] as const;
+const SLICES = ["rules", "mcp", "skills", "agents"] as const;
+
+async function warnAgentMetadata(
+  config: AgnosConfig,
+  harnesses: readonly HarnessAdapter[],
+  ctx: ResolveContext,
+): Promise<void> {
+  const sources = await resolveAgentSources(config, ctx);
+  for (const source of sources) {
+    for (const harness of harnesses) {
+      const { diagnostics } = await validateAgentForHarness(source, harness);
+      for (const finding of diagnostics) {
+        ctx.logger.warn({
+          message: formatAgentDiagnostic(finding),
+          status: finding.file,
+        });
+      }
+    }
+  }
+}
 
 async function warnSkillMetadata(
   config: AgnosConfig,
@@ -108,6 +130,7 @@ export function resolveSlices(config: AgnosConfig, _ctx: ResolveContext): Record
     rules: Object.keys(config.rules?.fragments ?? {}),
     mcp: (config.mcp?.servers ?? []).map((m) => ({ ...m })) as ResolvedMcp[],
     skills: {},
+    agents: [],
   };
 }
 
@@ -118,6 +141,20 @@ async function resolveSlice(
   ctx: MaterializeContext,
 ): Promise<unknown> {
   if (slice === "mcp") return await resolveMcpServers(config.mcp, ctx);
+  if (slice === "agents") {
+    const resolved: ResolvedAgent[] = [];
+    for (const source of await resolveAgentSources(config, ctx)) {
+      const { agent, diagnostics } = await validateAgentForHarness(source, adapter);
+      resolved.push(agent);
+      for (const finding of diagnostics) {
+        ctx.logger.warn({
+          message: formatAgentDiagnostic(finding),
+          status: finding.file,
+        });
+      }
+    }
+    return resolved;
+  }
   if (slice === "skills") {
     const targets = await resolveSkillTargets(config, ctx);
     for (const [name, directory] of Object.entries(targets)) {
@@ -244,6 +281,13 @@ const commands: Record<string, CommandSpec> = {
           .filter((adapter): adapter is HarnessAdapter => !!adapter),
         ctx,
       );
+      await warnAgentMetadata(
+        config,
+        toAdd
+          .map((id) => harnessById(id))
+          .filter((adapter): adapter is HarnessAdapter => !!adapter),
+        ctx,
+      );
     },
   },
   remove: {
@@ -331,6 +375,13 @@ export const harnessDomain: Domain = {
             .filter((adapter): adapter is HarnessAdapter => !!adapter),
           ctx,
         );
+        await warnAgentMetadata(
+          config,
+          ids
+            .map((id) => harnessById(id))
+            .filter((adapter): adapter is HarnessAdapter => !!adapter),
+          ctx,
+        );
       },
     },
   ],
@@ -338,7 +389,14 @@ export const harnessDomain: Domain = {
   async run(opts, ctx) {
     const config = await readConfigOrDefault(ctx.configPath);
     const adapters = activeHarnesses(config, ctx);
-    if (adapters.length === 0) return undefined;
+    for (const adapter of HARNESS_ADAPTERS) {
+      if (adapters.some((active) => active.id === adapter.id)) continue;
+      try {
+        await adapter.render?.["agents"]?.([], { ...ctx, harnessId: adapter.id, indent: "  " });
+      } catch (error) {
+        ctx.logger.warn(`${adapter.id}: agents cleanup failed: ${(error as Error).message}`);
+      }
+    }
     for (const adapter of adapters) {
       await ctx.logger.info({
         message: `Materializing ${adapter.displayName} harness files`,

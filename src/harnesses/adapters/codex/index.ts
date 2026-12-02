@@ -2,21 +2,27 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import TOML from "@iarna/toml";
 import type {
+  AgentMetadataDiagnostic,
+  AgentMetadataValidationInput,
   HarnessAdapter,
   MaterializeContext,
   McpDeclaration,
   ResolvedMcp,
+  ResolvedAgent,
   SkillMetadataDiagnostic,
   SkillMetadataValidationInput,
 } from "../../../core/index.js";
 import { importMcpServers, pickEnv, pickEnvKeys, pickStringArray } from "../../../core/index.js";
 import { validateRequiredSkillFields } from "../../../core/skill-metadata.js";
+import { agentDiagnostic, validateRequiredAgentFields } from "../../../core/agent-metadata.js";
+import { AGENT_OWNER_MARK, removeOwnedAgentFiles, renderAgentFiles } from "../agent-files.js";
 import { linkSkills, mirrorRules, removePaths, writeIfChanged } from "../shared.js";
 
 const CODEX_RULES = "AGENTS.md";
 const CODEX_DIR = ".codex";
 const CODEX_CONFIG = path.join(CODEX_DIR, "config.toml");
 const CODEX_SKILLS_DIR = path.join(".agents", "skills");
+const CODEX_AGENTS_DIR = path.join(CODEX_DIR, "agents");
 
 const codex: HarnessAdapter = {
   id: "codex",
@@ -55,6 +61,44 @@ const codex: HarnessAdapter = {
     }
     return diagnostics;
   },
+  validateAgentMetadata(input: AgentMetadataValidationInput): AgentMetadataDiagnostic[] {
+    const findings = validateRequiredAgentFields(this.id, input);
+    if (!input.instructions.trim())
+      findings.push(
+        agentDiagnostic(this.id, input, "instructions", "add instructions to the Markdown body"),
+      );
+    for (const field of [
+      "model",
+      "model_reasoning_effort",
+      "model_reasoning_summary",
+      "model_verbosity",
+    ]) {
+      const value = input.metadata[field];
+      if (value !== undefined && typeof value !== "string")
+        findings.push(agentDiagnostic(this.id, input, field, "use a string value"));
+    }
+    if ("developer_instructions" in input.metadata)
+      findings.push(
+        agentDiagnostic(
+          this.id,
+          input,
+          "developer_instructions",
+          "remove this field; the Markdown body supplies developer_instructions",
+        ),
+      );
+    for (const field of ["tools", "permissionMode", "hooks", "mcpServers", "mcp_servers"]) {
+      if (field in input.metadata)
+        findings.push(
+          agentDiagnostic(
+            this.id,
+            input,
+            field,
+            "remove this field or use Codex parent configuration; Codex agent files do not apply it",
+          ),
+        );
+    }
+    return findings;
+  },
 
   render: {
     async rules(state, ctx) {
@@ -68,6 +112,16 @@ const codex: HarnessAdapter = {
     async skills(state, ctx) {
       await linkSkills(CODEX_SKILLS_DIR, state as Record<string, string>, ctx);
     },
+    async agents(state, ctx) {
+      await renderAgentFiles(
+        state as ResolvedAgent[],
+        CODEX_AGENTS_DIR,
+        ".toml",
+        (agent) =>
+          `# ${AGENT_OWNER_MARK}\n${TOML.stringify({ ...agent.metadata, developer_instructions: agent.instructions ?? "" } as TOML.JsonMap)}`,
+        ctx,
+      );
+    },
   },
 
   scrape: {
@@ -77,6 +131,7 @@ const codex: HarnessAdapter = {
 
   async cleanup(ctx) {
     await writeCodexConfig([], ctx);
+    await removeOwnedAgentFiles(CODEX_AGENTS_DIR, ".toml", ctx);
   },
 
   claims() {
