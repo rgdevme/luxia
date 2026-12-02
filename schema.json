@@ -24,6 +24,24 @@
       },
       "uniqueItems": true
     },
+    "agents": {
+      "type": "object",
+      "description": "Manually authored project agents and selected global agents.",
+      "properties": {
+        "dir": {
+          "type": "string",
+          "minLength": 1,
+          "default": ".agnos/agents",
+          "description": "Project directory of agent Markdown definitions. Its definitions are always enabled."
+        },
+        "match": {
+          "type": "array",
+          "description": "Inclusion glob patterns relative to the resolved global store's agents directory, including .md. Empty or omitted enables no global agents.",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      },
+      "additionalProperties": false
+    },
     "rules": {
       "type": "object",
       "description": "Rules domain. Maps each generated rules artifact to ordered Markdown source files, directories, or glob patterns.",

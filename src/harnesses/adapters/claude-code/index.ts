@@ -1,14 +1,20 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import yaml from "js-yaml";
 import type {
+  AgentMetadataDiagnostic,
+  AgentMetadataValidationInput,
   HarnessAdapter,
   MaterializeContext,
   McpDeclaration,
   ResolvedMcp,
+  ResolvedAgent,
   SkillMetadataDiagnostic,
   SkillMetadataValidationInput,
 } from "../../../core/index.js";
 import { validateRequiredSkillFields } from "../../../core/skill-metadata.js";
+import { agentDiagnostic, validateRequiredAgentFields } from "../../../core/agent-metadata.js";
+import { AGENT_OWNER_MARK, removeOwnedAgentFiles, renderAgentFiles } from "../agent-files.js";
 import {
   importMcpServers,
   pickEnv,
@@ -27,6 +33,7 @@ import {
 const CLAUDE_RULES = "CLAUDE.md";
 const CLAUDE_MCP = ".mcp.json";
 const CLAUDE_SKILLS_DIR = path.join(".claude", "skills");
+const CLAUDE_AGENTS_DIR = path.join(".claude", "agents");
 
 const claudeCode: HarnessAdapter = {
   id: "claude-code",
@@ -38,6 +45,46 @@ const claudeCode: HarnessAdapter = {
       "description",
     ]);
   },
+  validateAgentMetadata(input: AgentMetadataValidationInput): AgentMetadataDiagnostic[] {
+    const findings = validateRequiredAgentFields(this.id, input);
+    const name = input.metadata["name"];
+    if (
+      typeof name === "string" &&
+      (name.length > 256 || name.includes(":") || name.startsWith("-"))
+    ) {
+      findings.push(
+        agentDiagnostic(
+          this.id,
+          input,
+          "name",
+          "use at most 256 characters, without ':' or a leading '-'",
+        ),
+      );
+    }
+    const tools = input.metadata["tools"];
+    if (
+      tools !== undefined &&
+      typeof tools !== "string" &&
+      (!Array.isArray(tools) || !tools.every((tool) => typeof tool === "string"))
+    ) {
+      findings.push(
+        agentDiagnostic(this.id, input, "tools", "use a string or a list of tool names"),
+      );
+    }
+    const skills = input.metadata["skills"];
+    if (
+      skills !== undefined &&
+      (!Array.isArray(skills) || !skills.every((skill) => typeof skill === "string"))
+    ) {
+      findings.push(agentDiagnostic(this.id, input, "skills", "use a list of skill names"));
+    }
+    for (const field of ["model", "permissionMode"]) {
+      const value = input.metadata[field];
+      if (value !== undefined && typeof value !== "string")
+        findings.push(agentDiagnostic(this.id, input, field, "use a string value"));
+    }
+    return findings;
+  },
 
   render: {
     async rules(state, ctx) {
@@ -48,6 +95,16 @@ const claudeCode: HarnessAdapter = {
     },
     async skills(state, ctx) {
       await linkSkills(CLAUDE_SKILLS_DIR, state as Record<string, string>, ctx);
+    },
+    async agents(state, ctx) {
+      await renderAgentFiles(
+        state as ResolvedAgent[],
+        CLAUDE_AGENTS_DIR,
+        ".md",
+        (agent) =>
+          `---\n${yaml.dump(agent.metadata, { sortKeys: true, lineWidth: -1 })}---\n<!-- ${AGENT_OWNER_MARK} -->\n${agent.instructions ?? ""}`,
+        ctx,
+      );
     },
   },
 
@@ -63,6 +120,9 @@ const claudeCode: HarnessAdapter = {
       ...ruleMirrorPaths(canonical, CLAUDE_RULES, ctx.projectRoot),
       path.join(ctx.projectRoot, CLAUDE_MCP),
     ];
+  },
+  async cleanup(ctx) {
+    await removeOwnedAgentFiles(CLAUDE_AGENTS_DIR, ".md", ctx);
   },
 };
 

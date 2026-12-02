@@ -63,6 +63,21 @@ describe("config", () => {
     await expect(readConfig(configPath)).rejects.toThrow(/rename it to "harness"/);
   });
 
+  it("accepts authored agents configuration without treating it as harness selection", async () => {
+    await fs.writeFile(
+      configPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        agents: { dir: ".agnos/agents", match: ["team/**/*.md"] },
+      }),
+      "utf8",
+    );
+    expect((await readConfig(configPath)).agents).toEqual({
+      dir: ".agnos/agents",
+      match: ["team/**/*.md"],
+    });
+  });
+
   it("explains that hooks are no longer managed by Agnos", async () => {
     await fs.writeFile(configPath, JSON.stringify({ schemaVersion: 1, hooks: [] }), "utf8");
     await expect(readConfig(configPath)).rejects.toThrow(/hooks are no longer managed/);

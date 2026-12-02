@@ -48,6 +48,13 @@ export const skillsConfigSchema = z
   })
   .strict();
 
+export const agentsConfigSchema = z
+  .object({
+    dir: z.string().min(1).optional(),
+    match: z.array(z.string().min(1)).optional(),
+  })
+  .strict();
+
 export const mcpDeclarationSchema = z.object({
   name: z.string().min(1),
   source: z.string().min(1).optional(),
@@ -107,6 +114,7 @@ export const agnosConfigSchema = z
     $schema: z.string().optional(),
     schemaVersion: z.literal(SCHEMA_VERSION),
     harness: z.array(harnessRefSchema).optional(),
+    agents: agentsConfigSchema.optional(),
     rules: rulesDeclarationSchema.optional(),
     skills: skillsConfigSchema.optional(),
     references: referencesConfigSchema.optional(),

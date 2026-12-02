@@ -9,6 +9,7 @@ title: Documentation Index
 
 ### technical
 
+- [Agent Sources and Harness Rendering](technical/custom-agent-sources.md): How Agnos selects authored agent definitions, validates metadata, and reconciles native harness files.
 - [Config Matching](technical/config-matching.md): How Agnos resolves documentation ignores and generated rules sources.
 - [Harness Skill Metadata Validation](technical/harness-skill-validation.md): How Agnos checks skill metadata for configured harnesses and reports advisory findings.
 - [MCP Env Resolution](technical/mcp-env-resolution.md): How MCP env key declarations are resolved into secret-bearing agent files.
@@ -20,5 +21,5 @@ title: Documentation Index
 
 ### technical-decisions
 
-- [Repository Configuration and Harness Boundaries](technical-decisions/harness-boundaries.md): Defines Agnos ownership for repository content, harness translation, and harness-specific runtime configuration.
+- [Repository Configuration and Harness Boundaries](technical-decisions/harness-boundaries.md): Defines Agnos ownership for repository content, authored agents, harness translation, and harness-specific runtime configuration.
 - [Shared Repository Store and Direct Agent Links](technical-decisions/global-skill-store.md): Records why Agnos shares repository checkouts globally and links selected content directly into project agent directories.

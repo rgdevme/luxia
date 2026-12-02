@@ -6,6 +6,7 @@ import mcp from "./domains/mcp/index.js";
 import rules from "./domains/rules/index.js";
 import skills from "./domains/skills/index.js";
 import references from "./domains/references/index.js";
+import agents from "./domains/agents/index.js";
 
 /**
  * Static registry of built-in harness adapters and domains. The closed set —
@@ -19,12 +20,13 @@ export const BUILTIN_HARNESSES: RegisteredHarness[] = HARNESS_ADAPTERS.map((adap
 }));
 
 // Domain order is informational; the orchestrator sorts by `priority`
-// (skills=10 → docs=20 → rules=30 → mcp=40 → harness=99).
+// (skills=10 → docs=20 → rules=30 → mcp=40 → references=60 → agents=70 → harness=99).
 export const BUILTIN_DOMAINS: RegisteredDomain[] = [
   skills,
   docs,
   rules,
   mcp,
   references,
+  agents,
   harnessDomain,
 ].map((domain) => ({ domain, packageName: `@luxia/agnos#${domain.id}` }));

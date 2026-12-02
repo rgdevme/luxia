@@ -19,6 +19,7 @@ const AWAIT_WRITE_FINISH = { stabilityThreshold: 150, pollInterval: 50 } as cons
  *
  *   - docs   watches `docs.dir` (its own index.md is ignored)
  *   - rules  watches the source files selected by `rules.fragments` and implicit `_index.md`
+ *   - agents watches project and global authored definitions
  *   - harness watches `agnos.json` (the config it renders from)
  *   - skills/mcp contribute no watcher — they are CLI-driven writers
  *

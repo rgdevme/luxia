@@ -38,6 +38,7 @@ import {
 import { runSkillPipeline } from "./pipeline.js";
 import { mergeSkillSources } from "./migrate.js";
 import { createSkillSteps, updateSkills } from "./steps.js";
+import { runSkillsList } from "./list.js";
 
 export * from "./pipeline.js";
 export * from "./migrate.js";
@@ -264,6 +265,8 @@ async function diagnose(
 }
 
 const commands: Record<string, CommandSpec> = {
+  ls: { name: "ls", description: "List effective skill sources", run: runSkillsList },
+  list: { name: "list", description: "List effective skill sources", run: runSkillsList },
   add: {
     name: "add",
     description: "Add skills from one or more sources; discovers skills and prompts to pick",

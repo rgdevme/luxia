@@ -35,7 +35,7 @@ export async function readConfig(configPath: string): Promise<AgnosConfig> {
     );
   }
   const legacyKeys = parsed as Record<string, unknown>;
-  if ("agents" in legacyKeys) {
+  if (Array.isArray(legacyKeys["agents"])) {
     throw new Error('agnos.json uses the renamed "agents" key; rename it to "harness"');
   }
   if ("hooks" in legacyKeys) {
@@ -89,6 +89,7 @@ const KEY_ORDER = [
   "$schema",
   "schemaVersion",
   "harness",
+  "agents",
   "rules",
   "skills",
   "references",

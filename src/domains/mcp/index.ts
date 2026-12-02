@@ -19,6 +19,7 @@ import {
   writeChange,
 } from "../cli-helpers.js";
 import { scrapeActiveHarnesses } from "../harness/index.js";
+import { redactSource } from "../source-description.js";
 import {
   dedupeName,
   getServerLatest,
@@ -327,7 +328,24 @@ function resolveUpdateTargets(mcp: McpDeclaration[], ids: string[]): McpDeclarat
   return resolved;
 }
 
+async function runMcpList(ctx: CommandContext): Promise<void> {
+  const config = await readConfigOrDefault(ctx.configPath);
+  const servers = [...(config.mcp?.servers ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+  if (servers.length === 0) {
+    ctx.logger.info("no MCP sources are configured");
+    return;
+  }
+  for (const server of servers) {
+    const origin = server.source
+      ? `registry: ${redactSource(server.source)}${server.version ? ` version=${server.version}` : ""}`
+      : "manual";
+    ctx.logger.info({ message: server.name, status: `${server.transport ?? "stdio"} ${origin}` });
+  }
+}
+
 const commands: Record<string, CommandSpec> = {
+  ls: { name: "ls", description: "List declared MCP sources", run: runMcpList },
+  list: { name: "list", description: "List declared MCP sources", run: runMcpList },
   add: {
     name: "add",
     description: "Add MCP servers from the registry (search), or configure one manually",
